@@ -98,11 +98,157 @@ kandas = {
 # Headers for output file
 header = ['Kanda/Book', 'Sarga/Chapter', 'Shloka/Verse', 'English Translation']
 
+# --- Shloka number extraction -------------------------------------------------
+# Each verse on the site is one block that starts with a <p class="verloc"> ("Verse Locator")
+# and contains, in order: <p class="SanSloka"> (Sanskrit), <p class="pratipada"> (word-by-word
+# meaning, sometimes split over several paragraphs) and <p class="tat"> (English translation,
+# sometimes split over several paragraphs). Pairing pratipada and tat tags with zip() goes out
+# of step as soon as one block has an extra paragraph, so we walk the page block by block.
+#
+# The shloka number is taken from the first of these sources that is present:
+#   1. the reference at the end of the translation, e.g. "... [1-18-18b, 19]"
+#      (Bala, Aranya, Kishkindha; keeps half-verse letters a/b)
+#   2. the number before the first word of the pratipada, e.g. "<em>18b, 19. raamaH</em>"
+#      (Ayodhya, Sundara, Yuddha; missing on some multi-verse blocks)
+#   3. the Devanagari references in the Sanskrit verse, e.g. "॥ १-१८-१९" (present on almost every block)
+#   4. the anchor of the Verse Locator itself, e.g. <a name="Verse10"> (for the rare verse the site
+#      left unnumbered everywhere else)
+#
+# Blocks whose locator is not a "Verse Locator" (it shows just "." or "...") and that carry no
+# number are the translator's commentary (legends, grammar notes) styled like a translation;
+# they are not verses and are skipped.
+
+DEVANAGARI_DIGITS = str.maketrans('०१२३४५६७८९', '0123456789')
+# "[1-18-18b, 19]" at the end; tolerates site typos: "]]", a missing "]", or up to 3 stray characters after it
+# also separators typed as "." or a space: "[1-1-33b. 34]", "[1-53-14b 15a]", "[1-59-9 b, 10a]"
+TAT_REF = re.compile(r'\[\s*\d+\s*-\s*\d+\s*-\s*([\da-z,.&\s-]*?\d[\da-z,.&\s-]*?)\s*\]*[^\[\]\w]{0,3}[a-z]?[^\[\]\w]{0,2}$')   # stray tail may be a letter, never a digit
+PRATIPADA_NUM = re.compile(r'^\s*(\d+[a-z]?(?:\s*[,&-]\s*\d+[a-z]?)*)\s*\.')  # "18b, 19." at the start
+SANSKRIT_REF = re.compile(r'\d+\s*-\s*\d+\s*-\s*(\d+)')                       # "1-18-19" (after digit conversion)
+VALID_NUMBER = re.compile(r'^\d+[a-z]?(?:,(?:\d+[a-z]?|[a-z]))*$')                 # "18b,19", "58b,c"
+VERLOC_ANCHOR = re.compile(r'^Verse\s*(\d+)$', re.I)                                # <a name="Verse10">
+
+
+def clean_number(raw):
+    """'18b, 19' -> '18b,19';  ranges: '7b-8' -> '7b,8', '12-15' -> '12,13,14,15'"""
+    raw = re.sub(r'(\d)\s+([a-z])\b', r'\1\2', raw.strip())      # "9 b" -> "9b"
+    out = []
+    for part in re.split(r'[,&.\s]+', raw):
+        part = part.strip()
+        rng = re.fullmatch(r'(\d+)([a-z]?)\s*-\s*(\d+)([a-z]?)', part)
+        if rng:
+            lo, lo_half, hi, hi_half = int(rng[1]), rng[2], int(rng[3]), rng[4]
+            if lo < hi <= lo + 50:
+                out += [f"{lo}{lo_half}"] + [str(n) for n in range(lo + 1, hi)] + [f"{hi}{hi_half}"]
+                continue
+        if part:
+            out.append(part)
+    return ",".join(out)
+
+
+def text_of(tag):
+    return re.sub(r'\s+', ' ', tag.get_text(' ', strip=True)).strip()
+
+
+def parse_sarga_html(html):
+    """Return a list of (shloka_number, english_translation) for one sarga page."""
+    soup = BeautifulSoup(html, 'html.parser')
+
+    # group paragraphs into verse blocks, each starting at a "Verse Locator"
+    blocks, current = [], None
+    for p in soup.find_all('p'):
+        cls = (p.get('class') or [''])[0]
+        if cls == 'verloc':
+            anchor = p.find('a', attrs={'name': True})
+            m = VERLOC_ANCHOR.match(anchor['name'].strip()) if anchor else None
+            current = {'SanSloka': [], 'pratipada': [], 'tat': [],
+                       'anchor': m.group(1) if m else None,
+                       'is_verse': bool(m) or 'locator' in text_of(p).lower()}
+            blocks.append(current)
+        elif current is not None and cls in ('SanSloka', 'pratipada', 'tat'):
+            current[cls].append(p)
+
+    verses = []
+    for block in blocks:
+        if not block['tat']:
+            continue                                            # e.g. the closing block of a page
+        number = None
+        parts = []
+        for t in block['tat']:
+            text = text_of(t)
+            first = True
+            while (m := TAT_REF.search(text)):                  # source 1
+                # some verses carry two references, e.g. "[3-14-9] [3-14-7]": the last one is right
+                if first and not number:
+                    candidate = clean_number(m.group(1))
+                    if VALID_NUMBER.match(candidate):   # "[3-47-b, 14a]", "[4-5-2b, 26a5]": stripped, not trusted
+                        number = candidate
+                first = False
+                text = text[:m.start()].rstrip()                # the reference now has its own column
+            parts.append(text)
+        translation = " ".join(p for p in parts if p)
+
+        if not number and block['pratipada']:                   # source 2
+            m = PRATIPADA_NUM.match(text_of(block['pratipada'][0]))
+            if m:
+                number = clean_number(m.group(1))
+        if not number:                                          # source 3
+            sanskrit = " ".join(text_of(s) for s in block['SanSloka']).translate(DEVANAGARI_DIGITS)
+            refs = SANSKRIT_REF.findall(sanskrit)
+            if refs:
+                number = ",".join(dict.fromkeys(refs))          # unique, in order
+        if not number and block['anchor']:                      # source 4
+            number = block['anchor']
+
+        if not block['is_verse'] and (not number or not block['pratipada']):
+            continue                                            # translator's commentary, not a verse
+        if translation:
+            verses.append([number or "", translation, block['anchor']])
+    return fix_out_of_order(verses)
+
+
+def first_number(number):
+    m = re.match(r'\d+', number or "")
+    return int(m.group()) if m else None
+
+
+def fix_out_of_order(verses):
+    """Repair typos such as '13, 4, 15' (should be 14) using the Verse Locator anchor.
+
+    A number is replaced only when it breaks the order with its neighbours AND the page's own
+    anchor fits between them; only its leading number changes ('2b,21' -> '20b,21').
+    """
+    firsts = [first_number(n) for n, _, _ in verses]
+    for i, (number, text, anchor) in enumerate(verses):
+        f, a = firsts[i], int(anchor) if anchor else None
+        if f is None or a is None or a == f:
+            continue
+        prev = next((x for x in reversed(firsts[:i]) if x is not None), None)
+        nxt = next((x for x in firsts[i + 1:] if x is not None), None)
+        out_of_order = (prev is not None and f <= prev) or (nxt is not None and f > nxt)
+        anchor_fits = (prev is None or prev < a) and (nxt is None or a <= nxt)
+        if out_of_order and anchor_fits:
+            verses[i][0] = re.sub(r'^\d+', str(a), number)
+            firsts[i] = a
+    return [(n, t) for n, t, _ in verses]
+
+
+def get_with_retry(url, attempts=4):
+    """GET a page, retrying with a growing pause if the site drops the connection."""
+    for attempt in range(1, attempts + 1):
+        try:
+            response = requests.get(url, timeout=30)
+            response.raise_for_status()                         # Raise error if HTTP request failed
+            return response
+        except requests.RequestException:
+            if attempt == attempts:
+                raise
+            time.sleep(5 * attempt)
+
+
 # Function to scrape a single sarga/ chapter from the provided frame page URL
 def scrape_sarga(kanda_name, folder, file_prefix, sarga, frame_page_url, writer):
     try:
-        response = requests.get(frame_page_url)                 # Request the outer frame page
-        response.raise_for_status()                             # Raise error if HTTP request failed
+        response = get_with_retry(frame_page_url)               # Request the outer frame page
         soup = BeautifulSoup(response.text, 'html.parser')      # Parse HTML content
 
         frame = soup.find('frame', {'name': 'main'})            # Extract the 'main' frame containing actual verse content
@@ -113,26 +259,18 @@ def scrape_sarga(kanda_name, folder, file_prefix, sarga, frame_page_url, writer)
         frame_src = frame.get('src')                            # Get source URL of the main frame
         frame_url = urljoin(frame_page_url, frame_src)          # Build full URL of the main frame
 
-        frame_response = requests.get(frame_url)                # Request main frame content
-        frame_response.raise_for_status()
-        frame_soup = BeautifulSoup(frame_response.text, 'html.parser')
+        frame_response = get_with_retry(frame_url)              # Request main frame content
+        frame_response.encoding = 'utf-8'
 
-        pratipada_tags = frame_soup.find_all('p', class_='pratipada')  # pratipada tags for extracting shloka numbers
-        tat_tags = frame_soup.find_all('p', class_='tat')              # English translation tags
+        verses = parse_sarga_html(frame_response.text)
+        missing = 0
+        for shloka_number, verse_text in verses:
+            writer.writerow([kanda_name, sarga, shloka_number, verse_text])  # Write row to CSV
+            missing += not shloka_number
 
-        count = 0
-        for p_tag, t_tag in zip(pratipada_tags, tat_tags):      # Loop through each verse and its translation
-            em_tag = p_tag.find('em')                           # Extract verse number from <em> tag
-            if em_tag:
-                matches = re.findall(r'\d+[a-zA-Z]?', em_tag.text.strip())  # Extract number like 1, 1a, 2b, etc.
-                if matches:
-                    shloka_number = ",".join(matches)           # Join multiple verse numbers if present
-                    verse_text = t_tag.get_text(strip=True)     # Extract English translation text
-                    writer.writerow([kanda_name, sarga, shloka_number, verse_text])  # Write row to CSV
-                    count += 1
-
-        print(f"{kanda_name} Sarga {sarga}: {count} verses written")  # Print progress
-        return count
+        note = f" ({missing} without a shloka number)" if missing else ""
+        print(f"{kanda_name} Sarga {sarga}: {len(verses)} verses written{note}")  # Print progress
+        return len(verses)
 
     except Exception as e:
         print(f"{kanda_name} Sarga {sarga}: Error - {e}")        # Print error message if any
@@ -156,66 +294,80 @@ def scrape_kanda(kanda_name, kanda_info):
 
     print(f"Downloaded: {csv_path}")  # Completion message
 
-# Main script entry point — loops through all kandas and scrapes them
+def merge_kandas():
+    """Merge the per-kanda CSVs into All_Kandas.csv."""
+
+    # List of input CSV filenames in the order
+    file_list = [
+        "balakanda_verses.csv",
+        "ayodhyakanda_verses.csv",
+        "aranyakanda_verses.csv",
+        "kishkindhakanda_verses.csv",
+        "sundarakanda_verses.csv",
+        "yuddhakanda_verses.csv"
+    ]
+
+    # Define the columns only which have to be included
+    required_columns = ['Kanda/Book', 'Sarga/Chapter', 'Shloka/Verse', 'English Translation']
+
+    # Create an empty list to store cleaned DataFrames
+    cleaned_data = []
+
+    # Loop through each file in the list to read, clean, and store its data
+    for file in file_list:
+        try:
+            # Read the CSV file into a DataFrame
+            df = pd.read_csv(os.path.join(output_dir, file))  # per-kanda CSVs are saved inside output_dir
+
+            # Check if all required columns are present in the current DataFrame
+            if all(col in df.columns for col in required_columns):
+                # Ensure the 'English Translation' column is of string type
+                df['English Translation'] = df['English Translation'].astype(str)
+
+                # Remove extra spaces, newlines, and tabs using regex
+                df['English Translation'] = df['English Translation'].str.replace(r'\s+', ' ', regex=True).str.strip()
+
+                # Keep only the required columns and preserve their order
+                df = df[required_columns]
+
+                # Add the cleaned DataFrame to the list
+                cleaned_data.append(df)
+            else:
+                # Print warning if any required column is missing
+                print(f"Skipping {file}: missing required columns.")
+        except Exception as e:
+            # if any errors occur, print them
+            print(f"Error processing {file}: {e}")
+
+    # After processing all files, check if we have any cleaned data to merge
+    if cleaned_data:
+        # merge all cleaned DataFrames into one
+        merged_df = pd.concat(cleaned_data, ignore_index=True)
+
+        # Export the merged DataFrame to a new CSV file
+        merged_df.to_csv("All_Kandas.csv", index=False, encoding='utf-8')
+
+        print('All_Kandas.csv')
+    else:
+        # If no valid data was there
+        print("No valid data to merge.")
+
+
+# Main script entry point — scrapes every kanda, then merges them into All_Kandas.csv
+# Usage:
+#   python ramayana_verses.py                  scrape all kandas, then merge
+#   python ramayana_verses.py Bala Sundara     scrape only these kandas (no merge)
+#   python ramayana_verses.py --merge          only merge the CSVs already in ramayan_kandas_csv/
 if __name__ == "__main__":
-    for kanda_name, kanda_info in kandas.items():  # Iterate through all kandas defined
-        print(f"Processing {kanda_name} Kanda...")  # Print progress
-        scrape_kanda(kanda_name, kanda_info)        # Call scraping function for this kanda
-
-import pandas as pd  # Importing pandas library for data manipulation and analysis
-
-# List of input CSV filenames in the order
-file_list = [
-    "balakanda_verses.csv",
-    "ayodhyakanda_verses.csv",
-    "aranyakanda_verses.csv",
-    "kishkindhakanda_verses.csv",
-    "sundarakanda_verses.csv",
-    "yuddhakanda_verses.csv"
-]
-
-# Define the columns only which have to be included
-required_columns = ['Kanda/Book', 'Sarga/Chapter', 'Shloka/Verse', 'English Translation']
-
-# Create an empty list to store cleaned DataFrames
-cleaned_data = []
-
-# Loop through each file in the list to read, clean, and store its data
-for file in file_list:
-    try:
-        # Read the CSV file into a DataFrame
-        df = pd.read_csv(file)
-
-        # Check if all required columns are present in the current DataFrame
-        if all(col in df.columns for col in required_columns):
-            # Ensure the 'English Translation' column is of string type
-            df['English Translation'] = df['English Translation'].astype(str)
-
-            # Remove extra spaces, newlines, and tabs using regex
-            df['English Translation'] = df['English Translation'].str.replace(r'\s+', ' ', regex=True).str.strip()
-
-            # Keep only the required columns and preserve their order
-            df = df[required_columns]
-
-            # Add the cleaned DataFrame to the list
-            cleaned_data.append(df)
-        else:
-            # Print warning if any required column is missing
-            print(f"Skipping {file}: missing required columns.")
-    except Exception as e:
-        # if any errors occur, print them
-        print(f"Error processing {file}: {e}")
-
-# After processing all files, check if we have any cleaned data to merge
-if cleaned_data:
-    # merge all cleaned DataFrames into one
-    merged_df = pd.concat(cleaned_data, ignore_index=True)
-
-    # Export the merged DataFrame to a new CSV file
-    merged_df.to_csv("All_Kandas.csv", index=False, encoding='utf-8')
-
-    print('All_Kandas.csv')
-else:
-    # If no valid data was there
-    print("No valid data to merge.")
-
+    import sys
+    args = sys.argv[1:]
+    if args != ["--merge"]:
+        selected = args or list(kandas)
+        unknown = [k for k in selected if k not in kandas]
+        if unknown:
+            sys.exit(f"Unknown kanda(s): {unknown}. Choose from {list(kandas)}")
+        for kanda_name in selected:                     # Iterate through the chosen kandas
+            print(f"Processing {kanda_name} Kanda...")  # Print progress
+            scrape_kanda(kanda_name, kandas[kanda_name])
+    if not args or args == ["--merge"]:
+        merge_kandas()

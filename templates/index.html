@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ramayana Fact Checker · SBERT</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="darshan" id="darshan" aria-hidden="true">
+    <div class="curtain left"></div><div class="curtain right"></div>
+    <div class="darshan-center"><span class="om">ॐ</span><p lang="sa">॥ श्री राम ॥</p></div>
+  </div>
+  <div class="mantra" aria-label="Shri Ram Jai Ram Jai Jai Ram">
+    <div class="mantra-track"><span lang="sa">॥ श्री राम जय राम जय जय राम ॥</span><span class="diya-sm" aria-hidden="true"></span><span lang="sa">॥ जय सिया राम ॥</span><span class="diya-sm" aria-hidden="true"></span><span lang="sa">॥ रघुपति राघव राजा राम ॥</span><span class="diya-sm" aria-hidden="true"></span><span lang="sa">॥ जय हनुमान ज्ञान गुन सागर ॥</span><span class="diya-sm" aria-hidden="true"></span><span lang="sa">॥ सीताराम सीताराम ॥</span><span class="diya-sm" aria-hidden="true"></span><span lang="sa">॥ जय श्री राम ॥</span><span class="diya-sm" aria-hidden="true"></span><span lang="sa">॥ श्री राम जय राम जय जय राम ॥</span><span class="diya-sm" aria-hidden="true"></span><span lang="sa">॥ जय सिया राम ॥</span><span class="diya-sm" aria-hidden="true"></span><span lang="sa">॥ रघुपति राघव राजा राम ॥</span><span class="diya-sm" aria-hidden="true"></span><span lang="sa">॥ जय हनुमान ज्ञान गुन सागर ॥</span><span class="diya-sm" aria-hidden="true"></span><span lang="sa">॥ सीताराम सीताराम ॥</span><span class="diya-sm" aria-hidden="true"></span><span lang="sa">॥ जय श्री राम ॥</span><span class="diya-sm" aria-hidden="true"></span></div>
+  </div>
+  <div class="petals" id="petals" aria-hidden="true"></div>
+  <header class="topbar">
+    <div class="wrap topbar-in">
+      <a class="brand" href="#">
+        <span class="brand-mark" aria-hidden="true">ॐ</span>
+        <span>Ramayana <b>Fact Checker</b></span>
+      </a>
+      <nav class="nav" role="tablist" aria-label="Sections">
+        <button class="nav-btn active" data-view="check" role="tab" aria-selected="true">Fact check</button>
+        <button class="nav-btn" data-view="lab" role="tab" aria-selected="false">Similarity lab</button>
+        <button class="nav-btn" data-view="batch" role="tab" aria-selected="false">Batch evaluation</button>
+        <button class="nav-btn" data-view="how" role="tab" aria-selected="false">How SBERT works</button>
+      </nav>
+      <button class="icon-btn bell-btn" id="bell-btn" title="Ring the temple bell" aria-label="Ring the temple bell">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a1.5 1.5 0 0 1 1.5 1.5v.6A6.5 6.5 0 0 1 18.5 10.5V15l2 2.5v1H3.5v-1l2-2.5v-4.5A6.5 6.5 0 0 1 10.5 4.1v-.6A1.5 1.5 0 0 1 12 2z"/><circle cx="12" cy="21" r="1.8"/></svg>
+      </button>
+      <button class="icon-btn" id="theme-btn" title="Toggle dark mode" aria-label="Toggle dark mode">◐</button>
+    </div>
+  </header>
+
+  <!-- ================================================================ FACT CHECK -->
+  <main id="view-check" class="view">
+    <section class="hero">
+      <div class="toran" id="toran" aria-hidden="true"></div>
+      <div class="lights" aria-hidden="true">{% for i in range(14) %}<i style="--i:{{ i }}"></i>{% endfor %}</div>
+      <svg class="mandala" viewBox="0 0 200 200" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width=".6">
+          <circle cx="100" cy="100" r="96"/><circle cx="100" cy="100" r="80"/><circle cx="100" cy="100" r="58"/><circle cx="100" cy="100" r="30"/>
+          <g id="petal-ring">
+            <path d="M100 20 C112 40 112 60 100 70 C88 60 88 40 100 20Z"/>
+            <path d="M100 20 C112 40 112 60 100 70 C88 60 88 40 100 20Z" transform="rotate(30 100 100)"/>
+            <path d="M100 20 C112 40 112 60 100 70 C88 60 88 40 100 20Z" transform="rotate(60 100 100)"/>
+            <path d="M100 20 C112 40 112 60 100 70 C88 60 88 40 100 20Z" transform="rotate(90 100 100)"/>
+            <path d="M100 20 C112 40 112 60 100 70 C88 60 88 40 100 20Z" transform="rotate(120 100 100)"/>
+            <path d="M100 20 C112 40 112 60 100 70 C88 60 88 40 100 20Z" transform="rotate(150 100 100)"/>
+          </g>
+          <use href="#petal-ring" transform="rotate(180 100 100)"/>
+          <use href="#petal-ring" transform="rotate(15 100 100) scale(.62) translate(61 61)"/>
+          <use href="#petal-ring" transform="rotate(195 100 100) scale(.62) translate(61 61)"/>
+        </g>
+      </svg>
+      <div class="wrap hero-grid">
+        <div class="hero-main">
+          <p class="eyebrow"><span lang="sa">॥ श्रीमद्वाल्मीकीयरामायणम् ॥</span> · Sentence-BERT semantic search</p>
+          <h1>Is it in the <span class="gold-text">Ramayana</span>?</h1>
+          <p class="lede">Write a statement. SBERT turns it into a {{ dims }}-number meaning vector and
+            compares it with all <b>{{ "{:,}".format(total) }}</b> translated verses of Valmiki's epic to find the one closest in meaning.</p>
+
+          <form id="check-form" class="ask tilt-soft">
+            <label for="statement" class="sr-only">Statement</label>
+            <textarea id="statement" rows="2" maxlength="1000"
+              placeholder="e.g. Hanuman was the best minister of Sugreeva."></textarea>
+            <div class="ask-bar">
+              <span class="hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>
+              <button type="submit" class="btn primary btn-3d" id="check-btn"><span class="btn-label">🪔 Check statement</span></button>
+            </div>
+          </form>
+
+          <div class="examples" aria-label="Example statements"><span class="examples-cap">Try</span>
+            {% for ex in examples %}<button type="button" class="chip">{{ ex }}</button>{% endfor %}
+          </div>
+          <div class="recent hidden" id="recent"><span class="recent-cap">Recent</span><div id="recent-list"></div></div>
+        </div>
+
+        <aside class="hero-side">
+          <div class="arch tilt" id="sotd">
+            <span class="diya" aria-hidden="true"><i></i></span>
+            <p class="kicker center">Shloka of the day</p>
+            <div class="verse-ref center" id="sotd-ref"></div>
+            <blockquote class="sotd-text" id="sotd-text">…</blockquote>
+            <div class="sotd-actions">
+              <button type="button" class="btn ghost btn-3d sm" id="sotd-next">↻ Another verse</button>
+              <a class="btn ghost btn-3d sm" id="sotd-src" target="_blank" rel="noopener">Read sarga ↗</a>
+            </div>
+          </div>
+
+          <div class="japa card tilt" id="japa">
+            <svg viewBox="0 0 200 200" class="mala" id="mala" aria-hidden="true"></svg>
+            <button type="button" class="japa-btn" id="japa-btn" aria-label="Chant Ram, count one bead">
+              <span lang="sa">राम</span><small id="japa-count">0 / 108</small>
+            </button>
+            <p class="japa-cap">Ram Naam Japa · <span id="japa-malas">0</span> malas · <button type="button" class="link" id="japa-reset">reset</button></p>
+          </div>
+        </aside>
+      </div>
+
+      <div class="wrap tag-zone">
+        <div class="tag-row">
+          <span class="tag-cap">Kandas</span>
+          {% for name, n in kandas %}<span class="tag tag-kanda" data-tip="{{ name }} Kanda: {{ '{:,}'.format(n) }} verses"><b>{{ loop.index }}</b>{{ name }}<em>{{ "{:,}".format(n) }}</em></span>{% endfor %}
+        </div>
+        <div class="tag-row">
+          <span class="tag-cap">Characters</span>
+          {% for name in characters %}<button type="button" class="tag tag-char" data-char="{{ name }}">{{ name }}</button>{% endfor %}
+        </div>
+        <div class="char-panel hidden" id="char-panel" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <div id="check-status" aria-live="polite"></div>
+
+      <section id="results" class="hidden" aria-live="polite">
+        <!-- result banner -->
+        <article class="card banner tilt-soft" id="verdict-card">
+          <div class="banner-main">
+            <span class="verdict-icon" id="v-icon" aria-hidden="true"></span>
+            <div class="banner-text">
+              <p class="kicker">Prediction for</p>
+              <p class="asked" id="v-asked"></p>
+              <h2 id="v-label">—</h2>
+              <p class="verdict-text" id="v-text"></p>
+            </div>
+            <div class="score">
+              <span class="score-num" id="v-score">0.000</span>
+              <span class="score-cap">best cosine similarity</span>
+            </div>
+          </div>
+          <div class="gauge" id="v-gauge" role="img"></div>
+          <div class="banner-foot">
+            <details class="thresholds">
+              <summary>Adjust thresholds</summary>
+              <div class="sliders">
+                <label><span>True when similarity ≥ <output id="tt-out">{{ t_true }}</output></span>
+                  <input type="range" id="t-true" min="0" max="1" step="0.01" value="{{ t_true }}"></label>
+                <label><span>False when similarity ≥ <output id="tn-out">{{ t_none }}</output>, otherwise None</span>
+                  <input type="range" id="t-none" min="0" max="1" step="0.01" value="{{ t_none }}"></label>
+                <button type="button" class="link" id="reset-t">Reset to {{ t_true }} / {{ t_none }}</button>
+              </div>
+            </details>
+            <p class="meta" id="v-meta"></p>
+            <div class="actions">
+              <button type="button" class="btn ghost btn-3d sm" id="copy-link">⧉ Copy link</button>
+              <button type="button" class="btn ghost btn-3d sm" id="again">↺ Check another</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- evidence -->
+        <article class="reveal card evidence">
+          <div class="evidence-best">
+            <p class="kicker">Closest verse in the Ramayana</p>
+            <div id="evidence"></div>
+          </div>
+          <div class="evidence-near">
+            <p class="kicker">Next closest</p>
+            <ol class="near" id="near"></ol>
+          </div>
+        </article>
+
+        <!-- inside SBERT -->
+        <div class="lotus-divider" aria-hidden="true"><svg viewBox="0 0 120 40"><path d="M60 4c7 9 7 20 0 30-7-10-7-21 0-30zM60 34c-6-10-17-15-30-14 6 9 17 14 30 14zm0 0c6-10 17-15 30-14-6 9-17 14-30 14zM60 34c-12-3-24-1-34 6 12 2 24 0 34-6zm0 0c12-3 24-1 34 6-12 2-24 0-34-6z"/></svg></div>
+        <h2 class="section-title">Inside SBERT: how this prediction was made</h2>
+        <ol class="pipeline">
+          <li class="reveal step card">
+            <div class="step-head"><span class="step-n">1</span><div><h3>Tokenize</h3>
+              <p>The statement is split into WordPiece tokens. Rare words break into pieces marked <code>##</code>.</p></div></div>
+            <div class="tokens" id="tokens"></div>
+          </li>
+
+          <li class="reveal step card">
+            <div class="step-head"><span class="step-n">2</span><div><h3>Embed</h3>
+              <p>MiniLM reads the tokens in context and averages them into one vector of <b id="dims">{{ dims }}</b> numbers: the sentence's meaning.
+                Each cell below is one of those numbers.</p></div></div>
+            <div class="fingerprint" id="fp-check"></div>
+            <div class="legend-div">
+              <span>negative</span><i class="div-bar"></i><span>positive</span>
+              <span class="legend-note">"Agreement" multiplies the two vectors cell by cell. Its sum is the cosine similarity.</span>
+            </div>
+          </li>
+
+          <li class="reveal step card">
+            <div class="step-head"><span class="step-n">3</span><div><h3>Compare with every verse</h3>
+              <p>The statement vector is compared with all verse vectors using cosine similarity. Here is how the <b id="total-v"></b> scores spread out:</p></div></div>
+            <div class="chart" id="hist"></div>
+            <div class="zone-counts" id="zone-counts"></div>
+            <details class="tableview"><summary>Show as table</summary><div id="hist-table"></div></details>
+          </li>
+
+          <li class="reveal step card">
+            <div class="step-head"><span class="step-n">4</span><div><h3>Decide</h3>
+              <p>Only the <b>highest</b> score counts. Where it falls against the thresholds gives the prediction.</p></div></div>
+            <div class="decide" id="decide"></div>
+          </li>
+        </ol>
+
+        <div class="grid-2">
+          <article class="card reveal">
+            <h3 class="card-title">Which words drove the match?</h3>
+            <p class="card-sub">Each word was removed in turn, and the sentence was re-encoded and scored against the closest verse again.
+              <span class="sw help"></span> Removing it lowers the score, so it helps the match.
+              <span class="sw hurt"></span> Removing it raises the score, so it works against the match.</p>
+            <div class="influence" id="influence"></div>
+          </article>
+          <article class="card reveal">
+            <h3 class="card-title">Best match in each Kanda</h3>
+            <p class="card-sub">The highest-scoring verse in every book of the epic. Hover a bar to see the verse.</p>
+            <div class="chart" id="kanda-chart"></div>
+            <details class="tableview"><summary>Show as table</summary><div id="kanda-table"></div></details>
+          </article>
+        </div>
+      </section>
+
+      <section id="empty-state" class="empty">
+        <div class="empty-steps">
+          <div><span>1</span>Write a statement</div>
+          <div><span>2</span>SBERT embeds it</div>
+          <div><span>3</span>Compare with {{ "{:,}".format(total) }} verses</div>
+          <div><span>4</span>True · False · None</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ================================================================ SIMILARITY LAB -->
+  <main id="view-lab" class="view hidden">
+    <div class="wrap narrow">
+      <header class="page-head">
+        <p class="eyebrow">Similarity lab</p>
+        <h1>Compare two sentences the way SBERT does</h1>
+        <p class="lede">Similar meaning gives a high score even when the words differ. Try the presets: one tests a paraphrase, one tests negation, and one tests unrelated sentences.</p>
+      </header>
+      <div class="presets" id="presets">
+        <button class="chip" data-a="Hanuman leapt across the ocean to Lanka." data-b="Hanuman jumped over the sea to reach Lanka.">Paraphrase</button>
+        <button class="chip" data-a="Rama killed Ravana in battle." data-b="Rama did not kill Ravana in battle.">Negation</button>
+        <button class="chip" data-a="Sita was abducted by Ravana." data-b="Ravana was abducted by Sita.">Swapped roles</button>
+        <button class="chip" data-a="Lakshmana followed Rama into the forest." data-b="The stock market fell sharply today.">Unrelated</button>
+      </div>
+      <form id="lab-form" class="card lab-form">
+        <label>Sentence A<textarea id="lab-a" rows="2" maxlength="1000">Hanuman leapt across the ocean to Lanka.</textarea></label>
+        <label>Sentence B<textarea id="lab-b" rows="2" maxlength="1000">Hanuman jumped over the sea to reach Lanka.</textarea></label>
+        <div class="ask-bar"><span class="hint">Same model, same embeddings as the fact checker</span>
+          <button class="btn primary btn-3d" id="lab-btn" type="submit"><span class="btn-label">Compare</span></button></div>
+      </form>
+      <div id="lab-result" aria-live="polite"></div>
+    </div>
+  </main>
+
+  <!-- ================================================================ BATCH -->
+  <main id="view-batch" class="view hidden">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="eyebrow">Batch evaluation</p>
+        <h1>Score a whole test set</h1>
+        <p class="lede">Upload a CSV with a <code>statement</code> column. Add <code>truth_value</code> (True / False / None) to get
+          accuracy and a confusion matrix, the same check as <code>none,_true.py</code>. Up to 500 rows.</p>
+      </header>
+      <form id="batch-form">
+        <label class="drop" id="drop">
+          <input type="file" id="batch-file" accept=".csv,text/csv">
+          <span class="drop-icon" aria-hidden="true">⇪</span>
+          <span id="drop-text"><b>Choose a CSV</b> or drop it here</span>
+          <span class="hint">Try <a href="{{ url_for('static', filename='sample_statements.csv') }}" download>sample_statements.csv</a> (20 labelled statements)</span>
+        </label>
+        <div class="ask-bar"><span></span><button type="submit" class="btn primary btn-3d" id="batch-btn"><span class="btn-label">Run evaluation</span></button></div>
+      </form>
+      <div id="batch-result" aria-live="polite"></div>
+    </div>
+  </main>
+
+  <!-- ================================================================ HOW -->
+  <main id="view-how" class="view hidden">
+    <div class="wrap narrow prose">
+      <header class="page-head">
+        <p class="eyebrow">How SBERT works</p>
+        <h1>From a sentence to a verdict</h1>
+      </header>
+
+      <h2>1 · Why sentence embeddings?</h2>
+      <p>Keyword search only finds verses that share words with your statement. <b>Sentence-BERT (SBERT)</b> turns a whole sentence into a vector,
+        so sentences with the same meaning land close together even when the words differ. "Hanuman leapt across the ocean" and "Hanuman jumped over the sea"
+        share almost no words but get nearly the same vector.</p>
+
+      <h2>2 · The model</h2>
+      <p>This project uses <code>{{ model_name }}</code>, a 6-layer MiniLM transformer that was fine-tuned on millions of paraphrase pairs.
+        It turns each token into a context-aware vector, then averages them (<i>mean pooling</i>) into one {{ dims }}-dimensional sentence vector.</p>
+      <div class="flow" aria-hidden="true">
+        <span>sentence</span><i>→</i><span>WordPiece tokens</span><i>→</i><span>6 transformer layers</span><i>→</i><span>mean pooling</span><i>→</i><span>{{ dims }}-d vector</span>
+      </div>
+
+      <h2>3 · Cosine similarity</h2>
+      <p>Two vectors are compared by the angle between them:</p>
+      <p class="formula">cos(u, v) = <span class="frac"><span>u · v</span><span>‖u‖ ‖v‖</span></span></p>
+      <p>A score of 1 means the same direction (same meaning), 0 means unrelated, and negative values point away from each other. All {{ "{:,}".format(total) }} verse vectors are
+        normalised to length 1 and computed once in advance, so checking a statement is a single matrix multiplication and takes a few milliseconds.</p>
+
+      <h2>4 · From score to prediction</h2>
+      <table class="rules">
+        <tr><td><span class="pill true">✓ True</span></td><td>best similarity ≥ {{ t_true }}</td><td>a verse says nearly the same thing; it is shown as the source</td></tr>
+        <tr><td><span class="pill false">~ False</span></td><td>{{ t_none }} – {{ t_true }}</td><td>related verses exist, but none matches closely</td></tr>
+        <tr><td><span class="pill none">∅ None</span></td><td>&lt; {{ t_none }}</td><td>nothing in the epic resembles the statement</td></tr>
+      </table>
+
+      <h2>5 · Limits to keep in mind</h2>
+      <ul>
+        <li><b>Similar is not the same as true.</b> "Rama killed Ravana in battle" and "Rama did not kill Ravana in battle" score 0.67, close to the True threshold, although they say opposite things. Try it in the Similarity lab.</li>
+        <li><b>Who did what to whom</b> is only weakly encoded, so swapped roles still score high.</li>
+        <li>Verses are English translations, so the model never sees the Sanskrit itself.</li>
+      </ul>
+
+      <h2>6 · The data</h2>
+      <p>The verses were scraped from valmikiramayan.net: 6 Kandas, 534 Sargas and {{ "{:,}".format(total) }} verse blocks, each with Kanda, Sarga, Shloka number and English translation.</p>
+    </div>
+  </main>
+
+  <footer class="footer-dev">
+    <div class="lotus-divider" aria-hidden="true"><svg viewBox="0 0 120 40"><path d="M60 4c7 9 7 20 0 30-7-10-7-21 0-30zM60 34c-6-10-17-15-30-14 6 9 17 14 30 14zm0 0c6-10 17-15 30-14-6 9-17 14-30 14zM60 34c-12-3-24-1-34 6 12 2 24 0 34-6zm0 0c12-3 24-1 34 6-12 2-24 0-34-6z"/></svg></div>
+    <p class="foot-shloka" lang="sa">रामो विग्रहवान् धर्मः साधुः सत्यपराक्रमः ।</p>
+    <p class="foot-trans">"Rama is the embodiment of righteousness, with truthfulness as his valour." <span>Valmiki Ramayana, Aranya Kanda 37.13</span></p>
+    <p class="foot-meta">IYD Project · SBERT <code>{{ model_name }}</code> · verses from valmikiramayan.net · <span lang="sa">॥ जय श्री राम ॥</span></p>
+  </footer>
+
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+  <div id="jai" class="jai" aria-hidden="true" lang="sa">॥ जय श्री राम ॥</div>
+  <script>window.CHARACTERS = {{ characters | tojson }};
+  window.APP = { tTrue: {{ t_true }}, tNone: {{ t_none }}, total: {{ total }}, dims: {{ dims }} };</script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

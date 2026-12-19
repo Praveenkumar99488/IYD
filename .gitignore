@@ -1,0 +1,4 @@
+__pycache__/
+*.log
+# rebuilt automatically by app.py from All_Kandas.csv
+*_embeddings.npz
